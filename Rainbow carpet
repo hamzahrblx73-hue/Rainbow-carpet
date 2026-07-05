@@ -1,0 +1,219 @@
+-- Bypassed Asset-Free Rainbow Carpet (High-Speed Version)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+
+-- SET THE SPEED HERE (150 is very fast, default was 65)
+local FLIGHT_SPEED = 150 
+
+-- Clean up any old instances before running
+if LocalPlayer.PlayerGui:FindFirstChild("CarpetMasterGui") then
+    LocalPlayer.PlayerGui.CarpetMasterGui:Destroy()
+end
+if workspace:FindFirstChild(LocalPlayer.Name .. "_BypassCarpet") then 
+    workspace[LocalPlayer.Name .. "_BypassCarpet"]:Destroy() 
+end
+
+-- Create ScreenGui for the screen button toggle
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "CarpetMasterGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Main Toggle Button on Screen
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Size = UDim2.new(0, 140, 0, 40)
+ToggleBtn.Position = UDim2.new(0.5, -70, 0.85, 0)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+ToggleBtn.Text = "Equip Carpet"
+ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleBtn.Font = Enum.Font.SourceSansBold
+ToggleBtn.TextSize = 16
+ToggleBtn.Active = true
+ToggleBtn.Draggable = true -- Drag this button anywhere on your mobile screen
+ToggleBtn.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = ToggleBtn
+
+local isRiding = false
+local carpetModel = nil
+local bv, bg, trailAttachment0, trailAttachment1, rainbowTrail
+
+-- Function to build the wavy carpet structure natively using parts
+local function buildBypassCarpet(char)
+    local model = Instance.new("Model")
+    model.Name = char.Name .. "_BypassCarpet"
+    model.Parent = workspace
+    
+    local mainRoot = Instance.new("Part")
+    mainRoot.Size = Vector3.new(5, 0.2, 1)
+    mainRoot.Transparency = 1
+    mainRoot.CanCollide = true
+    mainRoot.Massless = true
+    mainRoot.CFrame = char.HumanoidRootPart.CFrame * CFrame.new(0, -2.5, 0)
+    mainRoot.Parent = model
+    model.PrimaryPart = mainRoot
+
+    local carpetSegments = {}
+    local segmentsCount = 7
+    
+    -- Creates a physical wave profile (S-Curve) resembling the classic fabric mesh
+    for i = 1, segmentsCount do
+        local zOffset = (i - (segmentsCount / 2 + 0.5)) * 0.9
+        local yOffset = math.sin((i / segmentsCount) * math.pi) * 0.4
+        
+        local segment = Instance.new("Part")
+        segment.Size = Vector3.new(5, 0.15, 0.91)
+        segment.Material = Enum.Material.Neon
+        segment.CanCollide = false
+        segment.Massless = true
+        segment.Parent = model
+        
+        segment.CFrame = mainRoot.CFrame * CFrame.new(0, yOffset, zOffset)
+        
+        local weld = Instance.new("WeldConstraint")
+        weld.Part0 = mainRoot
+        weld.Part1 = segment
+        weld.Parent = segment
+        
+        table.insert(carpetSegments, segment)
+    end
+    
+    -- Function to attach corner tassels exactly like the classic catalog item
+    local function addTassel(x, y, z)
+        local tassel = Instance.new("Part")
+        tassel.Size = Vector3.new(0.4, 0.8, 0.4)
+        tassel.Material = Enum.Material.Neon
+        tassel.Shape = Enum.PartType.Cylinder
+        tassel.CanCollide = false
+        tassel.Massless = true
+        tassel.Orientation = Vector3.new(0, 0, 90)
+        tassel.Parent = model
+        
+        tassel.CFrame = mainRoot.CFrame * CFrame.new(x, y, z)
+        
+        local weld = Instance.new("WeldConstraint")
+        weld.Part0 = mainRoot
+        weld.Part1 = tassel
+        weld.Parent = tassel
+        return tassel
+    end
+    
+    local t1 = addTassel(-2.6, 0.1, -3.2)
+    local t2 = addTassel(2.6, 0.1, -3.2)
+    local t3 = addTassel(-2.6, 0.1, 3.2)
+    local t4 = addTassel(2.6, 0.1, 3.2)
+    
+    -- Setup trail connection points behind the back tassels
+    trailAttachment0 = Instance.new("Attachment")
+    trailAttachment0.Position = Vector3.new(-2.3, 0, 3.2) 
+    trailAttachment0.Parent = mainRoot
+    
+    trailAttachment1 = Instance.new("Attachment")
+    trailAttachment1.Position = Vector3.new(2.3, 0, 3.2) 
+    trailAttachment1.Parent = mainRoot
+    
+    -- High intensity ribbon trail mapping (No trailing back trail, just smooth gradient)
+    rainbowTrail = Instance.new("Trail")
+    rainbowTrail.Attachment0 = trailAttachment0
+    rainbowTrail.Attachment1 = trailAttachment1
+    rainbowTrail.Lifetime = 1.1
+    rainbowTrail.LightEmission = 0.85
+    rainbowTrail.Transparency = NumberSequence.new(0.05, 1)
+    
+    rainbowTrail.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+        ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 130, 0)),
+        ColorSequenceKeypoint.new(0.4, Color3.fromRGB(255, 255, 0)),
+        ColorSequenceKeypoint.new(0.6, Color3.fromRGB(0, 255, 0)),
+        ColorSequenceKeypoint.new(0.8, Color3.fromRGB(0, 130, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(160, 0, 255))
+    })
+    rainbowTrail.Parent = mainRoot
+    
+    return model, carpetSegments, {t1, t2, t3, t4}
+end
+
+-- Button click handler to toggle the ride state
+ToggleBtn.MouseButton1Click:Connect(function()
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    
+    isRiding = not isRiding
+    
+    if isRiding then
+        ToggleBtn.Text = "Remove Carpet"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+        
+        local model, segments, tassels = buildBypassCarpet(char)
+        carpetModel = model
+        local carpetRoot = carpetModel.PrimaryPart
+        
+        -- Flight Engine Core
+        bv = Instance.new("BodyVelocity")
+        bv.MaxForce = Vector3.new(4e4, 4e4, 4e4)
+        bv.Velocity = Vector3.new(0, 0, 0)
+        bv.Parent = carpetRoot
+        
+        bg = Instance.new("BodyGyro")
+        bg.MaxTorque = Vector3.new(4e4, 4e4, 4e4)
+        bg.CFrame = carpetRoot.CFrame
+        bg.Parent = carpetRoot
+        
+        local playerWeld = Instance.new("WeldConstraint")
+        playerWeld.Part0 = carpetRoot
+        playerWeld.Part1 = char.HumanoidRootPart
+        playerWeld.Parent = carpetRoot
+        
+        local humanoid = char:WaitForChild("Humanoid")
+        humanoid.PlatformStand = true
+        
+        -- Mobile Flight Tracking Engine + Smooth Color Transition Wave Loop
+        task.spawn(function()
+            local hue = 0
+            while isRiding and carpetModel and carpetModel.PrimaryPart do
+                local camera = workspace.CurrentCamera
+                local moveVec = Vector3.new(0, 0, 0)
+                
+                if humanoid.MoveDirection.Magnitude > 0 then
+                    moveVec = camera.CFrame.LookVector * humanoid.MoveDirection.Magnitude
+                end
+                
+                bv.Velocity = (moveVec.Magnitude == 0) and Vector3.new(0, 0, 0) or moveVec.Unit * FLIGHT_SPEED
+                bg.CFrame = camera.CFrame
+                
+                -- Dynamic HSV Wave coloring (Creates rolling rainbow animation across segments)
+                hue = (hue + 1.5) % 360
+                for idx, segment in ipairs(segments) do
+                    if segment and segment.Parent then
+                        segment.Color = Color3.fromHSV(((hue + (idx * 15)) % 360) / 360, 1, 1)
+                    end
+                end
+                
+                -- Cycle tassel colors as matching accents
+                for _, tassel in ipairs(tassels) do
+                    if tassel and tassel.Parent then
+                        tassel.Color = Color3.fromHSV(hue / 360, 1, 1)
+                    end
+                end
+                
+                task.wait()
+            end
+        end)
+    else
+        -- Clean up carpet and return to regular walking state
+        ToggleBtn.Text = "Equip Carpet"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+        
+        if carpetModel then carpetModel:Destroy() end
+        if bv then bv:Destroy() end
+        if bg then bg:Destroy() end
+        
+        local char = LocalPlayer.Character
+        if char and char:FindFirstChild("Humanoid") then
+            char.Humanoid.PlatformStand = false
+        end
+    end
+end)
